@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1220"/>
+<title>Avaliação de Lesões — TIME (PWA)</title>
+<style>
+:root{
+  --bg:#0b1220; --panel:#111826; --muted:#94a3b8; --text:#e5e7eb; --line:#1f2937;
+  --btn:#1e293b; --btn2:#334155; --accent:#06b6d4; --accent2:#818cf8;
+}
+*{box-sizing:border-box} html,body{height:100%}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Helvetica Neue',Arial;
+  color:var(--text);background:linear-gradient(180deg,#0a0f1a,#0a1020 40%,#0b1220)}
+.container{max-width:1100px;margin:0 auto;padding:16px}
+header{position:sticky;top:0;z-index:10;backdrop-filter:blur(6px);
+  background:rgba(10,16,26,.5);border-bottom:1px solid #1f2937}
+h1{font-size:18px;margin:0} small{color:var(--muted)}
+.row{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 0}
+.btn{appearance:none;border:1px solid #2a3444;background:#101826;color:var(--text);
+  padding:10px 14px;border-radius:14px;cursor:pointer;font-weight:600}
+.btn:hover{background:#182235}
+.btn.primary{background:linear-gradient(90deg,#0ea5e9,#6366f1);border:none}
+.grid{display:grid;gap:16px} @media(min-width:980px){.grid{grid-template-columns:1.1fr .9fr}}
+.panel{background:rgba(255,255,255,.04);border:1px solid #1f2937;border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+.field, select, textarea{width:100%;padding:10px 12px;border-radius:12px;border:1px solid #263246;background:#0d1522;color:var(--text)}
+textarea{min-height:90px;resize:vertical}
+canvas{display:block;width:100%;height:auto;background:#0b1220;border-radius:12px;border:1px dashed #334155}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.metric{background:rgba(255,255,255,.04);border:1px solid #223047;border-radius:12px;padding:10px}
+.metric .k{font-size:12px;color:var(--muted)} .metric .v{font-size:18px;font-weight:700}
+.note{font-size:12px;color:var(--muted)} footer{padding:20px 0;color:var(--muted);font-size:12px}
+.badge{display:inline-block;padding:4px 8px;border-radius:999px;background:#0f1a2a;border:1px solid #23314a;color:#9bdcff;font-size:12px}
+.out{min-height:160px;white-space:pre-wrap}
+.kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  background:#0f1a2a;border:1px solid #223047;padding:2px 6px;border-radius:6px;font-size:12px}
+.small{font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="container row">
+    <div>
+      <h1>Avaliação de Lesões — TIME (PWA)</h1>
+      <small>Ferramenta educativa/assistiva. Não substitui avaliação clínica profissional.</small>
+    </div>
+    <div class="controls">
+      <button class="btn" id="btnPng">Exportar PNG</button>
+      <button class="btn" id="btnJson">Exportar JSON</button>
+      <button class="btn" id="btnPrint">Salvar em PDF</button>
+      <button class="btn" id="btnInstall" title="Instalar como app">Instalar</button>
+    </div>
+  </div>
+</header>
+
+<main class="container grid">
+  <section class="panel">
+    <div class="row" style="padding:0 0 10px 0">
+      <div>
+        <div class="badge">1) Imagem</div>
+        <div class="note">Envie uma foto nítida. Clique para traçar o contorno. Para medir em cm², use <b>Calibrar régua</b>.</div>
+      </div>
+      <div class="controls">
+        <label class="btn" style="cursor:pointer">
+          Carregar foto
+          <input type="file" id="file" accept="image/*" style="display:none">
+        </label>
+        <button class="btn" id="btnCalib">Calibrar régua</button>
+      </div>
+    </div>
+    <canvas id="canvas" width="900" height="520" aria-label="Imagem da lesão para anotação"></canvas>
+    <div class="controls">
+      <button class="btn" id="btnClose">Fechar contorno</button>
+      <button class="btn" id="btnClear">Limpar</button>
+      <span class="note" id="hint">Dica: adicione pontos; feche o contorno para métricas. Em calibração, marque uma linha sobre um comprimento conhecido (ex.: 1 cm).</span>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="k">Área</div><div class="v" id="mArea">—</div></div>
+      <div class="metric"><div class="k">Perímetro</div><div class="v" id="mPerim">—</div></div>
+      <div class="metric"><div class="k">Redness (0–100)</div><div class="v" id="mRed">—</div></div>
+      <div class="metric"><div class="k">R médio</div><div class="v" id="mR">—</div></div>
+      <div class="metric"><div class="k">G médio</div><div class="v" id="mG">—</div></div>
+      <div class="metric"><div class="k">B médio</div><div class="v" id="mB">—</div></div>
+      <div class="metric"><div class="k">Escala</div><div class="v small" id="mScale">não calibrado</div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="badge">2) Dados clínicos</div>
+    <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px">
+      <label><span class="label">ID/Inicial do paciente</span><input class="field" id="fPatient"></label>
+      <label><span class="label">Dor (0–10)</span><input class="field" id="fPain" type="number" min="0" max="10" value="0"></label>
+      <label><span class="label">Exsudato</span>
+        <select id="fExudate">
+          <option>nenhum</option><option>seroso</option><option>serossanguinolento</option>
+          <option>sanguinolento</option><option>purulento</option>
+        </select>
+      </label>
+      <label><span class="label">Odor</span>
+        <select id="fOdor">
+          <option>ausente</option><option>leve</option><option>moderado</option><option>intenso</option>
+        </select>
+      </label>
+      <label><span class="label">Dias de evolução</span><input class="field" id="fDays"></label>
+      <label><span class="label">Bordo/Edges</span>
+        <select id="fEdges">
+          <option>íntegras</option><option>maceradas</option><option>descoladas</option><option>hiperqueratóticas</option>
+        </select>
+      </label>
+      <label><span class="label">Eritema perilesional</span>
+        <select id="fEry">
+          <option>ausente</option><option>leve</option><option>moderado</option><option>intenso</option>
+        </select>
+      </label>
+      <label><span class="label">Tec. Granulação (%)</span><input class="field" id="fGran" type="number" min="0" max="100" value="0"></label>
+      <label><span class="label">Tec. Slough (%)</span><input class="field" id="fSlough" type="number" min="0" max="100" value="0"></label>
+      <label><span class="label">Tec. Necrótico (%)</span><input class="field" id="fNecro" type="number" min="0" max="100" value="0"></label>
+      <label style="grid-column:1/-1"><span class="label">Observações</span><textarea id="fNotes"></textarea></label>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <strong>3) Relatório TIME + Cobertura</strong>
+      <div class="controls" style="margin:10px 0">
+        <button class="btn primary" id="btnAnalyze">Gerar relatório TIME</button>
+        <button class="btn" id="btnCopy">Copiar para conversar com Nora</button>
+      </div>
+      <textarea id="outText" class="field out" placeholder="Clique em 'Gerar relatório TIME' para ver o resultado."></textarea>
+    </div>
+  </section>
+</main>
+
+<footer class="container">
+  <p>Aviso: ferramenta educativa/assistiva. Não substitui avaliação clínica profissional. Se sinais de infecção/sistêmicos, encaminhar.</p>
+</footer>
+
+<script>
+// ===== PWA install =====
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt', (e)=>{ e.preventDefault(); deferredPrompt=e; });
+document.getElementById('btnInstall').addEventListener('click', async ()=>{
+  if (deferredPrompt){ deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt=null; }
+  else alert('Se o botão não abrir, instale pelo menu do navegador: Adicionar à tela inicial.');
+});
+if ('serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js'); }
+
+// ===== Elementos =====
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const fileInput = document.getElementById('file');
+const btnCalib = document.getElementById('btnCalib');
+const btnClose = document.getElementById('btnClose');
+const btnClear = document.getElementById('btnClear');
+const btnPng = document.getElementById('btnPng');
+const btnJson = document.getElementById('btnJson');
+const btnPrint = document.getElementById('btnPrint');
+const btnAnalyze = document.getElementById('btnAnalyze');
+const btnCopy = document.getElementById('btnCopy');
+const outText = document.getElementById('outText');
+
+const mArea = document.getElementById('mArea');
+const mPerim = document.getElementById('mPerim');
+const mRed = document.getElementById('mRed');
+const mR = document.getElementById('mR');
+const mG = document.getElementById('mG');
+const mB = document.getElementById('mB');
+const mScale = document.getElementById('mScale');
+
+// Form
+const fPatient = document.getElementById('fPatient');
+const fPain = document.getElementById('fPain');
+const fExudate = document.getElementById('fExudate');
+const fOdor = document.getElementById('fOdor');
+const fDays = document.getElementById('fDays');
+const fEdges = document.getElementById('fEdges');
+const fEry = document.getElementById('fEry');
+const fGran = document.getElementById('fGran');
+const fSlough = document.getElementById('fSlough');
+const fNecro = document.getElementById('fNecro');
+const fNotes = document.getElementById('fNotes');
+
+let img = null;
+let points = [];        // Polygon points
+let isClosed = false;
+let calibMode = false;  // if true: next two clicks define calibration segment
+let calibPts = [];      // two points
+let pxPerCm = null;     // pixels per centimeter
+let lastMetrics = null;
+
+// ===== Imagem =====
+fileInput.addEventListener('change', (e)=>{
+  const f = e.target.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  const im = new Image();
+  im.onload = () => {
+    img = im;
+    fitAndDraw();
+    points = [];
+    isClosed = false;
+    lastMetrics=null;
+    updateMetrics(null);
+  };
+  im.src = url;
+});
+
+function fitAndDraw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if (!img){ placeholder(); return; }
+  const maxW = 900, maxH = 520;
+  const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+  canvas.width = Math.floor(img.width * scale);
+  canvas.height = Math.floor(img.height * scale);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  drawPolygon();
+  drawCalibration();
+}
+
+function placeholder(){
+  ctx.fillStyle = '#0b1220'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle = '#334155'; ctx.setLineDash([6,6]); ctx.strokeRect(10,10,canvas.width-20,canvas.height-20);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 16px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText('Carregue uma imagem para começar', canvas.width/2, canvas.height/2);
+}
+
+function drawPolygon(){
+  if (points.length === 0) return;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(34,211,238,1)';
+  ctx.fillStyle = 'rgba(34,211,238,0.15)';
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i=1;i<points.length;i++){ ctx.lineTo(points[i].x, points[i].y); }
+  if (isClosed && points.length >= 3) ctx.closePath();
+  ctx.stroke();
+  if (isClosed && points.length >= 3) ctx.fill();
+  for (const p of points){ ctx.beginPath(); ctx.arc(p.x,p.y,4,0,Math.PI*2); ctx.fillStyle = '#22d3ee'; ctx.fill(); }
+}
+
+function drawCalibration(){
+  if (calibPts.length===2){
+    const [a,b] = calibPts;
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath(); ctx.arc(a.x,a.y,4,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(b.x,b.y,4,0,Math.PI*2); ctx.fill();
+  }
+}
+
+canvas.addEventListener('click', (e)=>{
+  if (!img) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  if (calibMode){
+    calibPts.push({x,y});
+    if (calibPts.length===2){
+      const dx = calibPts[1].x - calibPts[0].x;
+      const dy = calibPts[1].y - calibPts[0].y;
+      const pxLen = Math.hypot(dx,dy);
+      const cm = parseFloat(prompt('Comprimento real dessa linha em centímetros (ex.: 1):')||'0');
+      if (cm>0){ pxPerCm = pxLen / cm; mScale.textContent = pxPerCm.toFixed(2)+' px/cm'; }
+      calibMode=false;
+    }
+    redraw();
+    return;
+  }
+
+  points.push({x,y});
+  isClosed = false;
+  redraw();
+});
+
+function redraw(){
+  fitAndDraw();
+  if (isClosed && points.length >= 3){
+    computeMetrics();
+  }
+}
+
+btnCalib.addEventListener('click', ()=>{
+  calibMode = true; calibPts = []; alert('Calibração: clique em dois pontos que representem um comprimento conhecido (ex.: 1 cm em uma régua). Depois informe o valor em centímetros.');
+});
+
+btnClose.addEventListener('click', ()=>{
+  if (points.length >= 3){ isClosed = true; redraw(); }
+});
+btnClear.addEventListener('click', ()=>{ points = []; isClosed = false; redraw(); });
+
+// ===== Métricas =====
+function computeMetrics(){
+  const path = new Path2D();
+  path.moveTo(points[0].x, points[0].y);
+  for (let i=1;i<points.length;i++) path.lineTo(points[i].x, points[i].y);
+  path.closePath();
+
+  const imgData = ctx.getImageData(0,0,canvas.width,canvas.height);
+  let areaPx = 0, rSum=0, gSum=0, bSum=0;
+  for (let y=0;y<canvas.height;y++){
+    for (let x=0;x<canvas.width;x++){
+      if (ctx.isPointInPath(path, x+0.5, y+0.5)){
+        const idx = (y*canvas.width + x)*4;
+        rSum += imgData.data[idx];
+        gSum += imgData.data[idx+1];
+        bSum += imgData.data[idx+2];
+        areaPx++;
+      }
+    }
+  }
+  let perPx = 0;
+  for (let i=0;i<points.length;i++){
+    const a = points[i], b = points[(i+1)%points.length];
+    perPx += Math.hypot(b.x-a.x, b.y-a.y);
+  }
+  const meanR = rSum/Math.max(1,areaPx);
+  const meanG = gSum/Math.max(1,areaPx);
+  const meanB = bSum/Math.max(1,areaPx);
+  const redness = Math.max(0, Math.min(100, ((meanR - (meanG+meanB)/2)/255)*200 ));
+
+  lastMetrics = {areaPx, perPx, meanR, meanG, meanB, redness};
+  updateMetrics(lastMetrics);
+}
+
+function updateMetrics(m){
+  if (!m){
+    mArea.textContent = '—'; mPerim.textContent = '—'; mRed.textContent='—';
+    mR.textContent='—'; mG.textContent='—'; mB.textContent='—'; return;
+  }
+  const areaStr = (pxPerCm? (m.areaPx/(pxPerCm*pxPerCm)).toFixed(2)+' cm²' : m.areaPx.toLocaleString()+' px²');
+  const perStr  = (pxPerCm? (m.perPx/pxPerCm).toFixed(2)+' cm' : Math.round(m.perPx)+' px');
+  mArea.textContent = areaStr;
+  mPerim.textContent = perStr;
+  mRed.textContent = Math.round(m.redness).toString();
+  mR.textContent = Math.round(m.meanR).toString();
+  mG.textContent = Math.round(m.meanG).toString();
+  mB.textContent = Math.round(m.meanB).toString();
+}
+
+// ===== Análise padrão TIME =====
+btnAnalyze.addEventListener('click', ()=>{
+  const M = lastMetrics;
+  const pain = Number(fPain.value||0);
+  const exu = fExudate.value, odor = fOdor.value, ery = fEry.value, edges = fEdges.value;
+  const gran = Number(fGran.value||0), slough = Number(fSlough.value||0), necro = Number(fNecro.value||0);
+  const days = fDays.value;
+  const id = fPatient.value;
+
+  const areaVal = pxPerCm && M ? (M.areaPx/(pxPerCm*pxPerCm)).toFixed(2)+' cm²' : (M? M.areaPx.toLocaleString()+' px²' : '—');
+  const perVal  = pxPerCm && M ? (M.perPx/pxPerCm).toFixed(2)+' cm' : (M? Math.round(M.perPx)+' px' : '—');
+
+  // T — Tissue (tecido não viável/deficitário x viável)
+  const tLines = [];
+  if (necro>0) tLines.push('Necrótico presente → considerar desbridamento (por profissional). Autólise: hidrogel + cobertura secundária.');
+  if (slough>0) tLines.push('Slough presente → alginato/hidrofibra podem auxiliar na remoção úmida atraumática.');
+  if (gran>0) tLines.push('Granulação '+gran+'% — proteger tecido viável com contato de silicone/espuma atraumática.');
+  if (!tLines.length) tLines.push('Sem tecido desvitalizado aparente (conforme imagem e entradas).');
+
+  // I — Infection/Inflammation
+  const Iflag = (exu==='purulento' || odor==='intenso' || (M && M.redness>=70) || ery==='intenso');
+  const iLines = [];
+  if (Iflag) iLines.push('Sinais de possível infecção/alta inflamação → cobertura antimicrobiana (prata/iodo) e avaliação clínica.');
+  else iLines.push('Sem sinais fortes de infecção pela heurística de imagem/entradas. Monitorar.');
+
+  // M — Moisture (equilíbrio de umidade/exsudato)
+  const mLines = [];
+  if (exu in {'purulento':1,'sanguinolento':1,'serossanguinolento':1}){
+    mLines.push('Exsudato moderado/alto → priorizar absorção (espuma PU, alginato, hidrofibra).');
+  } else if (exu==='seroso'){
+    mLines.push('Exsudato baixo a moderado → espuma fina ou hidrocolóide; ajustar frequência de trocas.');
+  } else {
+    mLines.push('Exsudato ausente → manter umidade terapêutica (hidrogel/filme/hidrocolóide fino, se pele íntegra).');
+  }
+
+  // E — Edge (bordas e pele perilesional)
+  const eLines = [];
+  if (edges==='maceradas') eLines.push('Bordas maceradas → barreira protetora cutânea; preferir borda de silicone para reduzir maceração.');
+  if (edges==='descoladas') eLines.push('Bordas descoladas → cobertura com borda aderente suave (silicone) para estabilizar/atrauma.');
+  if (edges==='hiperqueratóticas') eLines.push('Bordas hiperqueratóticas → avaliar emoliência/remoção suave, conforme protocolo.');
+  if (!eLines.length) eLines.push('Bordas íntegras/sem achados relevantes.');
+
+  // Dor
+  const painLine = pain>=5 ? 'Dor moderada/alta → priorizar materiais atraumáticos (contato silicone) e ajustar analgesia.' : 'Dor baixa.';
+
+  // Texto final
+  const sections = [];
+  sections.push(id? `Paciente: ${id}` : null);
+  sections.push(`Medições: Área ${areaVal}; Perímetro ${perVal}; Redness ${M? Math.round(M.redness):'—'} (heurística).`);
+  if (days) sections.push(`Tempo de evolução: ${days} dias.`);
+  sections.push(`Exsudato ${exu}; Odor ${odor}; Eritema perilesional ${ery}. Tecidos: gran ${gran}%, slough ${slough}%, necrótico ${necro}%. ${painLine}`);
+  sections.push('');
+  sections.push('### TIME');
+  sections.push('T (Tissue):\n• '+tLines.join('\n• '));
+  sections.push('I (Infection/Inflammation):\n• '+iLines.join('\n• '));
+  sections.push('M (Moisture):\n• '+mLines.join('\n• '));
+  sections.push('E (Edge):\n• '+eLines.join('\n• '));
+  sections.push('');
+  sections.push('Cobertura (categorias sugeridas):');
+  const cover = [];
+  if (Iflag) cover.push('Antimicrobiana (prata/iodo)');
+  if (exu in {'purulento':1,'sanguinolento':1,'serossanguinolento':1}) cover.push('Absorvente (espuma PU / alginato / hidrofibra)');
+  else if (exu==='seroso') cover.push('Espuma fina / hidrocolóide');
+  else cover.push('Hidrogel / filme / hidrocolóide fino');
+  if (edges==='maceradas') cover.push('Barreira cutânea + borda de silicone');
+  if (pain>=5) cover.push('Contato de silicone (atraumático)');
+  sections.push('• ' + cover.join('\n• '));
+  sections.push('');
+  sections.push('Reavaliar em 24–72h ou antes se piora. Este relatório é assistivo; não substitui julgamento clínico.');
+
+  outText.value = sections.filter(Boolean).join('\n');
+});
+
+btnCopy.addEventListener('click', async ()=>{
+  try{
+    await navigator.clipboard.writeText(outText.value || '');
+    btnCopy.textContent = 'Copiado! Cole aqui com a Nora';
+    setTimeout(()=>btnCopy.textContent='Copiar para conversar com Nora', 2000);
+  }catch(e){ alert('Copie manualmente o texto.'); }
+});
+
+// ===== Exports =====
+btnPng.addEventListener('click', ()=>{
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `imagem_anotada_${Date.now()}.png`;
+  a.click();
+});
+btnJson.addEventListener('click', ()=>{
+  const data = {
+    createdAt: new Date().toISOString(),
+    patientId: fPatient.value,
+    pain: Number(fPain.value||0),
+    exudate: fExudate.value,
+    odor: fOdor.value,
+    durationDays: fDays.value,
+    edges: fEdges.value,
+    erythema: fEry.value,
+    tissueGranulation: Number(fGran.value||0),
+    tissueSlough: Number(fSlough.value||0),
+    tissueNecrosis: Number(fNecro.value||0),
+    notes: fNotes.value,
+    metrics: lastMetrics,
+    scale_px_per_cm: pxPerCm,
+    generatedText: outText.value
+  };
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `avaliacao_lesao_${Date.now()}.json`;
+  a.click();
+});
+btnPrint.addEventListener('click', ()=>window.print());
+
+// Inicial
+fitAndDraw();
+</script>
+</body>
+</html>
